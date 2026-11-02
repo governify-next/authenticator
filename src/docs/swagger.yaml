@@ -971,7 +971,9 @@ components:
             type: http
             scheme: bearer
             bearerFormat: JWT
-            description: User JWT obtained via POST /api/v1/users/login or service JWT obtained via POST /api/v1/services/token, depending on the endpoint.
+            description: |
+                JWT issued by Authenticator. Enter only the token, without the Bearer prefix.
+                Use a user or service token according to the operation's authentication requirements.
 
     responses:
         ValidationError:
