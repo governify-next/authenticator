@@ -15,6 +15,9 @@ export const bootEnv = {
     // Database URIs
     MONGO_URI: process.env.MONGO_URI || 'mongodb://localhost:27017/governify-next',
 
+    // Bootstrap configuration
+    BOOTSTRAP_OVERWRITE_EXISTING: process.env.BOOTSTRAP_OVERWRITE_EXISTING === 'true',
+
     // Default superadmin user
     DEFAULT_SUPERADMIN_USERNAME: process.env.DEFAULT_SUPERADMIN_USERNAME || 'superadmin',
     DEFAULT_SUPERADMIN_PASSWORD: process.env.DEFAULT_SUPERADMIN_PASSWORD || 'superadmin123',

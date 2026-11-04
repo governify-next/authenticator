@@ -24,7 +24,12 @@ export const createDefaultSuperAdminUser = async () => {
         return;
     }
 
-    await userRepository.upsertDefaultSuperAdminUser(username, password);
+    if (
+        bootEnv.BOOTSTRAP_OVERWRITE_EXISTING ||
+        !(await userRepository.getUserByUsername(username))
+    ) {
+        await userRepository.upsertDefaultSuperAdminUser(username, password);
+    }
 
     logger.info(`Default superadmin user '${username}' ready`);
 };
@@ -36,10 +41,15 @@ export const createDefaultServiceClients = async () => {
             continue;
         }
 
-        await serviceClientRepository.upsertDefaultServiceClient(
-            serviceClient.clientId,
-            serviceClient.clientSecret,
-        );
+        if (
+            bootEnv.BOOTSTRAP_OVERWRITE_EXISTING ||
+            !(await serviceClientRepository.getServiceClientByClientId(serviceClient.clientId))
+        ) {
+            await serviceClientRepository.upsertDefaultServiceClient(
+                serviceClient.clientId,
+                serviceClient.clientSecret,
+            );
+        }
 
         logger.info(`Default service client '${serviceClient.clientId}' ready`);
     }
