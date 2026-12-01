@@ -6,6 +6,7 @@ import * as serviceClientRepository from '../repositories/serviceClient.reposito
 const logger = getLogger().setTag('bootstrap.service.ts');
 
 const defaultServiceClients = [
+    { clientId: 'authenticator', clientSecret: bootEnv.AUTHENTICATOR_CLIENT_SECRET },
     { clientId: 'scope-manager', clientSecret: bootEnv.SCOPE_MANAGER_CLIENT_SECRET },
     { clientId: 'registry', clientSecret: bootEnv.REGISTRY_CLIENT_SECRET },
     { clientId: 'computer', clientSecret: bootEnv.COMPUTER_CLIENT_SECRET },
