@@ -717,6 +717,60 @@ paths:
                 '500':
                     $ref: '#/components/responses/InternalError'
 
+    /api/v1/users/password-reset/request:
+        post:
+            tags:
+                - Users
+            summary: Request a password reset code by email
+            operationId: requestPasswordReset
+            description: Accepts a username or email and sends a code to the stored account email.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasswordResetRequestInput'
+            responses:
+                '202':
+                    description: Request accepted. This response is the same for unknown or ineligible accounts.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SuccessResponse'
+                '400':
+                    $ref: '#/components/responses/ValidationError'
+                '500':
+                    $ref: '#/components/responses/InternalError'
+
+    /api/v1/users/password-reset/confirm:
+        post:
+            tags:
+                - Users
+            summary: Confirm a password reset and set a new password
+            operationId: confirmPasswordReset
+            description: Consumes the single-use code and revokes all existing refresh tokens.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasswordResetConfirmInput'
+            responses:
+                '200':
+                    description: Password updated. The user can sign in with the new password.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SuccessResponse'
+                '400':
+                    description: Invalid input or an invalid, expired, used, or exhausted code
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ErrorResponse'
+                '500':
+                    $ref: '#/components/responses/InternalError'
+
     /api/v1/users/refresh:
         post:
             tags:
@@ -1238,6 +1292,32 @@ components:
                     type: string
                     format: password
                     example: securePassword123
+
+        PasswordResetRequestInput:
+            type: object
+            required: [login]
+            properties:
+                login:
+                    type: string
+                    minLength: 3
+                    maxLength: 100
+                    description: Username or email
+                    example: johndoe
+
+        PasswordResetConfirmInput:
+            allOf:
+                - $ref: '#/components/schemas/PasswordResetRequestInput'
+                - type: object
+                  required: [code, newPassword]
+                  properties:
+                      code:
+                          type: string
+                          pattern: '^[0-9]{8}$'
+                          example: '01234567'
+                      newPassword:
+                          type: string
+                          format: password
+                          minLength: 6
 
         RefreshTokenInput:
             type: object

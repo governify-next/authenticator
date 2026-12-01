@@ -2,19 +2,28 @@ import * as userRepository from '../repositories/user.repository.js';
 import jwt from 'jsonwebtoken';
 import { Request } from 'express';
 import { URL } from 'node:url';
-import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import {
+    randomBytes,
+    randomInt,
+    randomUUID,
+    createHash,
+    createHmac,
+    timingSafeEqual,
+} from 'node:crypto';
 import { Types } from 'mongoose';
 import { IUser } from '../models/user.model.js';
 import { UserStatus } from '../types/userStatus.js';
 import * as oidc from 'openid-client';
-import { NotFoundError, UnauthorizedError } from '../utils/customErrors.js';
+import { NotFoundError, UnauthorizedError, ValidationError } from '../utils/customErrors.js';
 import { bootEnv } from '../config/bootConfig.js';
 import { getLogger } from '../utils/logger.js';
 import { createPagination } from '../utils/pagination.js';
 import { type UserSearchFilters } from '../types/user.js';
 import { SystemRole } from '../types/systemRole.js';
+import { getServiceHeaders } from '../utils/serviceAuthentication.js';
 
 const logger = getLogger().setTag('user.service.ts');
+const PASSWORD_RESET_CODE_LIFETIME_MS = 10 * 60_000;
 
 let oidcConfig: oidc.Configuration | null = null;
 if (bootEnv.OIDC_ENABLED) {
@@ -27,6 +36,11 @@ if (bootEnv.OIDC_ENABLED) {
 
 const hashRefreshToken = (refreshToken: string) =>
     createHash('sha256').update(refreshToken).digest('hex');
+
+const hashPasswordResetCode = (userId: string, resetId: string, code: string) =>
+    createHmac('sha256', bootEnv.JWT_SECRET)
+        .update(`password-reset:${userId}:${resetId}:${code}`)
+        .digest();
 
 const getUserId = (user: IUser) => String(user._id);
 
@@ -356,6 +370,69 @@ export const changeCurrentUserPassword = async (
     await userRepository.removeAllRefreshTokens(userId);
 
     return updatedUser;
+};
+
+export const requestPasswordReset = async (login: string) => {
+    const user = await userRepository.findUserByLoginHandle(login);
+    if (!user || user.email.toLowerCase().endsWith('@authenticator.local')) return;
+
+    const headers = getServiceHeaders();
+    const notifierUrl = new URL('/api/v1/emails', bootEnv.NOTIFIER_SERVICE_URL);
+
+    const userId = getUserId(user);
+    const previousCode = user.passwordResetCode;
+    let code: string;
+    do {
+        code = String(randomInt(100_000_000)).padStart(8, '0');
+    } while (
+        previousCode &&
+        hashPasswordResetCode(userId, previousCode.id, code).toString('hex') === previousCode.digest
+    );
+
+    const id = randomUUID();
+    const result = await userRepository.storePasswordResetCode(user, {
+        id,
+        digest: hashPasswordResetCode(userId, id, code).toString('hex'),
+        expiresAt: new Date(Date.now() + PASSWORD_RESET_CODE_LIFETIME_MS),
+        failedAttempts: 0,
+    });
+    if (result.modifiedCount !== 1) return;
+
+    const response = await fetch(notifierUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            to: [user.email],
+            subject: 'Governify password reset code',
+            text: `Your Governify password reset code is ${code}. It expires in 10 minutes. If you did not request a reset, you can ignore this email.`,
+        }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+    });
+    await response.body?.cancel();
+    if (response.status !== 202)
+        throw new Error('Notifier did not accept the password reset email');
+};
+
+export const confirmPasswordReset = async (login: string, value: string, newPassword: string) => {
+    const invalidCode = new ValidationError('Invalid or expired password reset code');
+    const user = await userRepository.findUserByLoginHandle(login);
+    const code = user?.passwordResetCode;
+    if (
+        !user ||
+        !code ||
+        code.expiresAt.getTime() <= Date.now() ||
+        code.failedAttempts >= userRepository.MAX_PASSWORD_RESET_ATTEMPTS
+    ) {
+        throw invalidCode;
+    }
+
+    const submittedDigest = hashPasswordResetCode(getUserId(user), code.id, value);
+    const password = timingSafeEqual(submittedDigest, Buffer.from(code.digest, 'hex'))
+        ? newPassword
+        : null;
+    const attempted = await userRepository.recordPasswordResetAttempt(user, code.id, password);
+    if (password === null || !attempted) throw invalidCode;
 };
 
 export const oidcLogin = async () => {

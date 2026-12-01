@@ -1,13 +1,20 @@
-import User, { IUser } from '../models/user.model.js';
+import User, { IUser, type PasswordResetCode } from '../models/user.model.js';
 import { Types } from 'mongoose';
 import { SystemRole } from '../types/systemRole.js';
 import { UserStatus } from '../types/userStatus.js';
 import { DuplicateKeyError } from '../utils/customErrors.js';
 import { type UserSearchFilters } from '../types/user.js';
 
+export const MAX_PASSWORD_RESET_ATTEMPTS = 5;
+
+const resetAccountFilter = (user: IUser) => ({
+    _id: user._id,
+    email: user.email,
+});
+
 export const createUser = async (data: Partial<IUser>) => {
     try {
-        const user = new User(data);
+        const user = new User({ ...data, passwordResetCode: undefined });
         const savedUser = await user.save();
 
         // exclude password from the returned user object (edge case, as select: false)
@@ -326,5 +333,21 @@ export const updateLastLoginAt = async (id: string) => {
 export const findUserByLoginHandle = async (loginHandle: string) => {
     return User.findOne({
         $or: [{ username: loginHandle }, { email: loginHandle }],
-    }).select('+password'); // IMPORTANT: Don't use this function for any purposes other than logging in.
+    }).select('+password +passwordResetCode');
 };
+
+export const storePasswordResetCode = (user: IUser, code: PasswordResetCode) =>
+    User.updateOne(resetAccountFilter(user), { $set: { passwordResetCode: code } });
+
+export const recordPasswordResetAttempt = (user: IUser, codeId: string, password: string | null) =>
+    User.findOneAndUpdate(
+        {
+            ...resetAccountFilter(user),
+            'passwordResetCode.id': codeId,
+            'passwordResetCode.expiresAt': { $gt: new Date() },
+            'passwordResetCode.failedAttempts': { $lt: MAX_PASSWORD_RESET_ATTEMPTS },
+        },
+        password === null
+            ? { $inc: { 'passwordResetCode.failedAttempts': 1 } }
+            : { $set: { password, refreshTokens: [] } },
+    ).select('_id');
