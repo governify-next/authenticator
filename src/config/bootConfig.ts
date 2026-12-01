@@ -11,6 +11,7 @@ export const bootEnv = {
     GOV_LOG_LEVEL: process.env.GOV_LOG_LEVEL || 'INFO',
     GOV_SERVICE_NAME: process.env.GOV_SERVICE_NAME || 'authenticator',
     PORT: process.env.PORT || '5900',
+    NOTIFIER_SERVICE_URL: process.env.NOTIFIER_SERVICE_URL || 'http://localhost:5909',
 
     // Database URIs
     MONGO_URI: process.env.MONGO_URI || 'mongodb://localhost:27017/governify-next',
@@ -23,6 +24,7 @@ export const bootEnv = {
     DEFAULT_SUPERADMIN_PASSWORD: process.env.DEFAULT_SUPERADMIN_PASSWORD || 'superadmin123',
 
     // Default service clients
+    AUTHENTICATOR_CLIENT_SECRET: process.env.AUTHENTICATOR_CLIENT_SECRET || '',
     SCOPE_MANAGER_CLIENT_SECRET:
         process.env.SCOPE_MANAGER_CLIENT_SECRET || 'scope_manager_client_secret',
     REGISTRY_CLIENT_SECRET: process.env.REGISTRY_CLIENT_SECRET || 'registry_client_secret',

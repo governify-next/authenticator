@@ -7,6 +7,7 @@ import {
     createDefaultSuperAdminUser,
     createDefaultServiceClients,
 } from './services/bootstrap.service.js';
+import { fetchServiceToken } from './utils/serviceAuthentication.js';
 
 app.use(oasTelemetry());
 
@@ -17,6 +18,9 @@ connectMongo()
     .then(async () => {
         await createDefaultSuperAdminUser();
         await createDefaultServiceClients();
+        await fetchServiceToken().catch((err) => {
+            logger.error('Failed to initialize service token', err);
+        });
 
         app.listen(PORT, () => {
             logger.log(`Server running on http://localhost:${PORT}`);

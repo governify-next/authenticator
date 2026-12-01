@@ -1,4 +1,4 @@
-import mongoose, { Schema, Document, Types } from 'mongoose';
+import mongoose, { Schema, Document, Types, type InferSchemaType } from 'mongoose';
 import bcrypt from 'bcrypt';
 import { SystemRole } from '../types/systemRole.js';
 import { UserStatus } from '../types/userStatus.js';
@@ -11,6 +11,18 @@ export interface IUserRefreshToken {
     lastUsedAt: Date;
 }
 
+const passwordResetCodeSchema = new Schema(
+    {
+        id: { type: String, required: true },
+        digest: { type: String, required: true },
+        expiresAt: { type: Date, required: true },
+        failedAttempts: { type: Number, required: true },
+    },
+    { _id: false, id: false },
+);
+
+export type PasswordResetCode = InferSchemaType<typeof passwordResetCodeSchema>;
+
 export interface IUser extends Document {
     username: string;
     email: string;
@@ -22,6 +34,7 @@ export interface IUser extends Document {
     status: UserStatus;
     lastLoginAt?: Date;
     refreshTokens?: IUserRefreshToken[];
+    passwordResetCode?: PasswordResetCode;
     validatePassword(password: string): Promise<boolean>;
 }
 
@@ -53,6 +66,7 @@ const userSchema = new Schema<IUser>(
             default: [],
             select: false,
         },
+        passwordResetCode: { type: passwordResetCodeSchema, select: false },
     },
     { timestamps: true },
 );
@@ -63,11 +77,21 @@ userSchema.pre('save', async function () {
     }
 
     this.password = await bcrypt.hash(this.password, 10 /* SALT_ROUNDS */);
+    this.passwordResetCode = undefined;
 });
 
 userSchema.pre('findOneAndUpdate', async function () {
-    const update = this.getUpdate() as { password?: string; $set?: { password?: string } } | null;
-    if (!update) return;
+    const update = this.getUpdate();
+    if (!update || Array.isArray(update)) return;
+
+    const resetFields = ['password', 'email'];
+    if (
+        resetFields.some(
+            (field) => update[field] !== undefined || update.$set?.[field] !== undefined,
+        )
+    ) {
+        update.$unset = { ...update.$unset, passwordResetCode: 1 };
+    }
 
     if (update.password) {
         update.password = await bcrypt.hash(update.password, 10 /* SALT_ROUNDS */);

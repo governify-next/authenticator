@@ -223,6 +223,21 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
     }
 };
 
+export const requestPasswordReset = async (req: Request, res: Response) => {
+    await userService.requestPasswordReset(req.body.login);
+    return sendSuccess(res, {
+        data: null,
+        httpStatus: 202,
+        message: 'If the account exists, a password reset code will be sent.',
+    });
+};
+
+export const confirmPasswordReset = async (req: Request, res: Response) => {
+    const { login, code, newPassword } = req.body;
+    await userService.confirmPasswordReset(login, code, newPassword);
+    return sendSuccess(res, { data: null, message: 'Password updated' });
+};
+
 export const refresh = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const session = await userService.refresh(req.body.refreshToken);
