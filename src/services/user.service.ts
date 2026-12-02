@@ -23,7 +23,6 @@ import { SystemRole } from '../types/systemRole.js';
 import { getServiceHeaders } from '../utils/serviceAuthentication.js';
 
 const logger = getLogger().setTag('user.service.ts');
-const PASSWORD_RESET_CODE_LIFETIME_MS = 10 * 60_000;
 
 let oidcConfig: oidc.Configuration | null = null;
 if (bootEnv.OIDC_ENABLED) {
@@ -390,10 +389,11 @@ export const requestPasswordReset = async (login: string) => {
     );
 
     const id = randomUUID();
+    const expiresAt = new Date(Date.now() + bootEnv.PASSWORD_RESET_CODE_LIFETIME_MS);
     const result = await userRepository.storePasswordResetCode(user, {
         id,
         digest: hashPasswordResetCode(userId, id, code).toString('hex'),
-        expiresAt: new Date(Date.now() + PASSWORD_RESET_CODE_LIFETIME_MS),
+        expiresAt,
         failedAttempts: 0,
     });
     if (result.modifiedCount !== 1) return;
@@ -404,7 +404,7 @@ export const requestPasswordReset = async (login: string) => {
         body: JSON.stringify({
             to: [user.email],
             subject: 'Governify password reset code',
-            text: `Your Governify password reset code is ${code}. It expires in 10 minutes. If you did not request a reset, you can ignore this email.`,
+            text: `Your Governify password reset code is ${code}. It expires at ${expiresAt.toUTCString()}. If you did not request a reset, you can ignore this email.`,
         }),
         redirect: 'error',
         signal: AbortSignal.timeout(15_000),
@@ -422,7 +422,7 @@ export const confirmPasswordReset = async (login: string, value: string, newPass
         !user ||
         !code ||
         code.expiresAt.getTime() <= Date.now() ||
-        code.failedAttempts >= userRepository.MAX_PASSWORD_RESET_ATTEMPTS
+        code.failedAttempts >= bootEnv.MAX_PASSWORD_RESET_ATTEMPTS
     ) {
         throw invalidCode;
     }

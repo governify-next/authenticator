@@ -5,6 +5,15 @@ import path from 'path';
 const envPath = process.env.GOV_BOOT_ENV_PATH || path.resolve(process.cwd(), '.env');
 dotenv.config({ path: envPath, quiet: true });
 
+const readPositiveInteger = (name: string, fallback: number) => {
+    const raw = process.env[name]?.trim();
+    const value = raw ? Number(raw) : fallback;
+    if (!Number.isSafeInteger(value) || value < 1) {
+        throw new Error(`${name} must be a positive safe integer`);
+    }
+    return value;
+};
+
 export const bootEnv = {
     // Service configuration
     NODE_ENV: process.env.NODE_ENV || 'development',
@@ -12,6 +21,13 @@ export const bootEnv = {
     GOV_SERVICE_NAME: process.env.GOV_SERVICE_NAME || 'authenticator',
     PORT: process.env.PORT || '5900',
     NOTIFIER_SERVICE_URL: process.env.NOTIFIER_SERVICE_URL || 'http://localhost:5909',
+
+    // Password reset policy
+    PASSWORD_RESET_CODE_LIFETIME_MS: readPositiveInteger(
+        'PASSWORD_RESET_CODE_LIFETIME_MS',
+        600_000,
+    ),
+    MAX_PASSWORD_RESET_ATTEMPTS: readPositiveInteger('MAX_PASSWORD_RESET_ATTEMPTS', 5),
 
     // Database URIs
     MONGO_URI: process.env.MONGO_URI || 'mongodb://localhost:27017/governify-next',

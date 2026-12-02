@@ -4,8 +4,7 @@ import { SystemRole } from '../types/systemRole.js';
 import { UserStatus } from '../types/userStatus.js';
 import { DuplicateKeyError } from '../utils/customErrors.js';
 import { type UserSearchFilters } from '../types/user.js';
-
-export const MAX_PASSWORD_RESET_ATTEMPTS = 5;
+import { bootEnv } from '../config/bootConfig.js';
 
 const resetAccountFilter = (user: IUser) => ({
     _id: user._id,
@@ -345,7 +344,7 @@ export const recordPasswordResetAttempt = (user: IUser, codeId: string, password
             ...resetAccountFilter(user),
             'passwordResetCode.id': codeId,
             'passwordResetCode.expiresAt': { $gt: new Date() },
-            'passwordResetCode.failedAttempts': { $lt: MAX_PASSWORD_RESET_ATTEMPTS },
+            'passwordResetCode.failedAttempts': { $lt: bootEnv.MAX_PASSWORD_RESET_ATTEMPTS },
         },
         password === null
             ? { $inc: { 'passwordResetCode.failedAttempts': 1 } }
