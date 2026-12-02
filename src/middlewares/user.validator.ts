@@ -218,11 +218,7 @@ export const validatePasswordResetRequest = [validateResetLogin(), validateReset
 
 export const validatePasswordResetConfirm = [
     validateResetLogin(),
-    body('code')
-        .isString()
-        .bail()
-        .matches(/^[0-9]{8}$/)
-        .withMessage('Reset code must contain eight digits'),
+    body('code').isString().withMessage('Reset code must be a string'),
     passwordValidation('newPassword'),
     validateResetBody,
 ];
