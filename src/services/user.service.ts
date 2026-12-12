@@ -21,6 +21,7 @@ import { createPagination } from '../utils/pagination.js';
 import { type UserSearchFilters } from '../types/user.js';
 import { SystemRole } from '../types/systemRole.js';
 import { getServiceHeaders } from '../utils/serviceAuthentication.js';
+import { createGitHubAuthorizationUrl, getGitHubIdentity } from './github.service.js';
 
 const logger = getLogger().setTag('user.service.ts');
 
@@ -117,6 +118,7 @@ const getActiveSessions = (user: IUser) =>
 export const createUser = async (data: Partial<IUser>, createdBy?: string) => {
     return await userRepository.createUser({
         ...data,
+        integrations: undefined,
         createdBy: new Types.ObjectId(createdBy),
     });
 };
@@ -276,6 +278,75 @@ export const login = async (login: string, password: string) => {
     if (!isMatch) throw new UnauthorizedError('Invalid password');
 
     return await createSession(user);
+};
+
+export const createGitHubLoginUrl = (state: string, codeChallenge: string) =>
+    createGitHubAuthorizationUrl(state, codeChallenge);
+
+const githubAccountConflict = new UnauthorizedError(
+    'GitHub sign-in could not link the Governify account',
+);
+
+const isDuplicateKey = (error: unknown) =>
+    error instanceof Error && 'code' in error && error.code === 11000;
+
+const findOrLinkGitHubAccount = async (githubId: string, emails: string[]) => {
+    const linked = await userRepository.getUserByGitHubId(githubId);
+    if (linked) return linked;
+
+    const matches = await userRepository.getUsersByVerifiedEmails(emails);
+    if (matches.length > 1) throw githubAccountConflict;
+
+    const [match] = matches;
+    if (!match) return null;
+
+    ensureUserCanLogin(match);
+    const linkedId = match.integrations?.get('github')?.id;
+    if (linkedId) {
+        if (linkedId === githubId) return match;
+        throw githubAccountConflict;
+    }
+    try {
+        const user = await userRepository.linkGitHubIntegration(match, githubId);
+        return user ?? (await userRepository.getUserByGitHubId(githubId));
+    } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+        return (await userRepository.getUserByGitHubId(githubId)) ?? null;
+    }
+};
+
+export const loginWithGitHub = async (code: string, verifier: string) => {
+    const identity = await getGitHubIdentity(code, verifier);
+    const linked = await userRepository.getUserByGitHubId(identity.id);
+    if (linked) return createSession(linked);
+
+    const { emails, registrationEmail } = await identity.loadVerifiedEmails();
+    const account = await findOrLinkGitHubAccount(identity.id, emails);
+    if (account) return createSession(account);
+
+    const fallbackUsername = `github-${identity.id}`;
+    const usernames = [
+        /^[A-Za-z0-9][A-Za-z0-9-]{2,49}$/.test(identity.login) ? identity.login : fallbackUsername,
+        fallbackUsername,
+        `${fallbackUsername}-${randomBytes(4).toString('hex')}`,
+    ];
+
+    for (const username of usernames) {
+        try {
+            const user = await userRepository.createGitHubUser({
+                githubId: identity.id,
+                email: registrationEmail,
+                username,
+            });
+            return createSession(user);
+        } catch (error) {
+            if (!isDuplicateKey(error)) throw error;
+            const racedAccount = await findOrLinkGitHubAccount(identity.id, emails);
+            if (racedAccount) return createSession(racedAccount);
+            continue;
+        }
+    }
+    throw githubAccountConflict;
 };
 
 export const refresh = async (refreshToken: string) => {

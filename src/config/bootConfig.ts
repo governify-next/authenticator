@@ -67,4 +67,10 @@ export const bootEnv = {
     OIDC_REDIRECT_URI:
         process.env.OIDC_REDIRECT_URI || 'http://localhost:5900/api/v1/users/oidc/callback',
     OIDC_SCOPE: process.env.OIDC_SCOPE || 'openid email profile',
+
+    // GitHub OAuth configuration
+    GITHUB_OAUTH_CLIENT_ID: process.env.GITHUB_OAUTH_CLIENT_ID || '',
+    GITHUB_OAUTH_CLIENT_SECRET: process.env.GITHUB_OAUTH_CLIENT_SECRET || '',
+    GITHUB_OAUTH_REDIRECT_URI:
+        process.env.GITHUB_OAUTH_REDIRECT_URI || 'http://localhost:3000/api/auth/github/callback',
 };

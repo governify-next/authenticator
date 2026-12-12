@@ -136,6 +136,40 @@ export const getUserByEmail = async (email: string) => {
     return await User.findOne({ email });
 };
 
+export const getUserByGitHubId = (id: string) => User.findOne({ 'integrations.github.id': id });
+
+export const getUsersByVerifiedEmails = (emails: string[]) =>
+    User.find({ email: { $in: emails.map((email) => new RegExp(`^${escapeRegex(email)}$`, 'i')) } })
+        .select('+integrations')
+        .limit(2);
+
+export const linkGitHubIntegration = (user: IUser, id: string) =>
+    User.findOneAndUpdate(
+        {
+            _id: user._id,
+            email: user.email,
+            status: { $in: [UserStatus.ACTIVE, null] },
+            'integrations.github.id': null,
+        },
+        { $set: { 'integrations.github.id': id } },
+        { new: true },
+    );
+
+export const createGitHubUser = ({
+    githubId,
+    ...data
+}: {
+    githubId: string;
+    email: string;
+    username: string;
+}) =>
+    User.create({
+        ...data,
+        integrations: { github: { id: githubId } },
+        systemRole: SystemRole.USER,
+        status: UserStatus.ACTIVE,
+    });
+
 export const getUserByRefreshTokenHash = async (refreshTokenHash: string) => {
     return await User.findOne({
         refreshTokens: {
