@@ -44,6 +44,27 @@ const validateResetBody = (req: Request, res: Response, next: NextFunction) => {
     next();
 };
 
+export const validateGitHubLogin = [
+    body('state')
+        .isString()
+        .bail()
+        .matches(/^[A-Za-z0-9_-]{43}$/),
+    body('codeChallenge')
+        .isString()
+        .bail()
+        .matches(/^[A-Za-z0-9_-]{43}$/),
+    validateResetBody,
+];
+
+export const validateGitHubCallback = [
+    body('code').isString().bail().isLength({ min: 1, max: 512 }),
+    body('verifier')
+        .isString()
+        .bail()
+        .matches(/^[A-Za-z0-9_-]{43,128}$/),
+    validateResetBody,
+];
+
 export const validateUsername = [
     usernameValidation('username'),
     (req: Request, res: Response, next: NextFunction) => {

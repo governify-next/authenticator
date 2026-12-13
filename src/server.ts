@@ -3,6 +3,7 @@ import app from './app.js';
 import { getLogger } from './utils/logger.js';
 import { bootEnv } from './config/bootConfig.js';
 import { connectMongo } from './db/mongo.js';
+import User from './models/user.model.js';
 import {
     createDefaultSuperAdminUser,
     createDefaultServiceClients,
@@ -16,6 +17,7 @@ const PORT = bootEnv.PORT;
 
 connectMongo()
     .then(async () => {
+        await User.init();
         await createDefaultSuperAdminUser();
         await createDefaultServiceClients();
         await fetchServiceToken().catch((err) => {

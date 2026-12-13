@@ -4,6 +4,8 @@ import {
     validateCreateUser,
     validateUpdateUser,
     validateLogin,
+    validateGitHubLogin,
+    validateGitHubCallback,
     validateRefreshToken,
     validateChangePassword,
     validatePasswordResetRequest,
@@ -141,6 +143,8 @@ userRoutes.delete(
 );
 
 userRoutes.post('/users/login', validateLogin, userController.login);
+userRoutes.post('/users/github/login', validateGitHubLogin, userController.githubLogin);
+userRoutes.post('/users/github/callback', validateGitHubCallback, userController.githubCallback);
 
 userRoutes.post(
     '/users/password-reset/request',
