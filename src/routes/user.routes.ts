@@ -4,8 +4,12 @@ import {
     validateCreateUser,
     validateUpdateUser,
     validateLogin,
+    validateGitHubLogin,
+    validateGitHubCallback,
     validateRefreshToken,
     validateChangePassword,
+    validatePasswordResetRequest,
+    validatePasswordResetConfirm,
     validateSearchUsers,
     canAssignUserSystemRole,
 } from '../middlewares/user.validator.js';
@@ -139,6 +143,20 @@ userRoutes.delete(
 );
 
 userRoutes.post('/users/login', validateLogin, userController.login);
+userRoutes.post('/users/github/login', validateGitHubLogin, userController.githubLogin);
+userRoutes.post('/users/github/callback', validateGitHubCallback, userController.githubCallback);
+
+userRoutes.post(
+    '/users/password-reset/request',
+    validatePasswordResetRequest,
+    userController.requestPasswordReset,
+);
+
+userRoutes.post(
+    '/users/password-reset/confirm',
+    validatePasswordResetConfirm,
+    userController.confirmPasswordReset,
+);
 
 userRoutes.post('/users/refresh', validateRefreshToken, userController.refresh);
 

@@ -6,6 +6,7 @@ import * as serviceClientRepository from '../repositories/serviceClient.reposito
 const logger = getLogger().setTag('bootstrap.service.ts');
 
 const defaultServiceClients = [
+    { clientId: 'authenticator', clientSecret: bootEnv.AUTHENTICATOR_CLIENT_SECRET },
     { clientId: 'scope-manager', clientSecret: bootEnv.SCOPE_MANAGER_CLIENT_SECRET },
     { clientId: 'registry', clientSecret: bootEnv.REGISTRY_CLIENT_SECRET },
     { clientId: 'computer', clientSecret: bootEnv.COMPUTER_CLIENT_SECRET },
@@ -24,7 +25,12 @@ export const createDefaultSuperAdminUser = async () => {
         return;
     }
 
-    await userRepository.upsertDefaultSuperAdminUser(username, password);
+    if (
+        bootEnv.BOOTSTRAP_OVERWRITE_EXISTING ||
+        !(await userRepository.getUserByUsername(username))
+    ) {
+        await userRepository.upsertDefaultSuperAdminUser(username, password);
+    }
 
     logger.info(`Default superadmin user '${username}' ready`);
 };
@@ -36,10 +42,15 @@ export const createDefaultServiceClients = async () => {
             continue;
         }
 
-        await serviceClientRepository.upsertDefaultServiceClient(
-            serviceClient.clientId,
-            serviceClient.clientSecret,
-        );
+        if (
+            bootEnv.BOOTSTRAP_OVERWRITE_EXISTING ||
+            !(await serviceClientRepository.getServiceClientByClientId(serviceClient.clientId))
+        ) {
+            await serviceClientRepository.upsertDefaultServiceClient(
+                serviceClient.clientId,
+                serviceClient.clientSecret,
+            );
+        }
 
         logger.info(`Default service client '${serviceClient.clientId}' ready`);
     }

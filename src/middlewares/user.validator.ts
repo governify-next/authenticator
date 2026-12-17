@@ -15,6 +15,56 @@ const usernameValidation = (field: string) =>
         .isLength({ max: 50 })
         .withMessage('Username must be at most 50 characters long');
 
+const passwordValidation = (field: string) =>
+    body(field)
+        .exists({ checkNull: true })
+        .withMessage('Password is required')
+        .isString()
+        .withMessage('Password must be a string')
+        .isLength({ min: 6 })
+        .withMessage('Password must be at least 6 characters long');
+
+const validateResetLogin = () =>
+    body('login')
+        .isString()
+        .bail()
+        .isLength({ min: 3, max: 100 })
+        .withMessage('Enter a username or email between 3 and 100 characters long');
+
+const validateResetBody = (req: Request, res: Response, next: NextFunction) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return next(
+            new ValidationError(
+                'Validation failed',
+                errors.array().map(({ msg }) => msg),
+            ),
+        );
+    }
+    next();
+};
+
+export const validateGitHubLogin = [
+    body('state')
+        .isString()
+        .bail()
+        .matches(/^[A-Za-z0-9_-]{43}$/),
+    body('codeChallenge')
+        .isString()
+        .bail()
+        .matches(/^[A-Za-z0-9_-]{43}$/),
+    validateResetBody,
+];
+
+export const validateGitHubCallback = [
+    body('code').isString().bail().isLength({ min: 1, max: 512 }),
+    body('verifier')
+        .isString()
+        .bail()
+        .matches(/^[A-Za-z0-9_-]{43,128}$/),
+    validateResetBody,
+];
+
 export const validateUsername = [
     usernameValidation('username'),
     (req: Request, res: Response, next: NextFunction) => {
@@ -32,13 +82,7 @@ export const validateCreateUser = [
         .withMessage('Email is required')
         .isEmail()
         .withMessage('Email must be valid'),
-    body('password')
-        .exists({ checkNull: true })
-        .withMessage('Password is required')
-        .isString()
-        .withMessage('Password must be a string')
-        .isLength({ min: 6 })
-        .withMessage('Password must be at least 6 characters long'),
+    passwordValidation('password'),
     body('name')
         .exists({ checkNull: true })
         .withMessage('Name is required')
@@ -191,6 +235,15 @@ export const validateChangePassword = [
     },
 ];
 
+export const validatePasswordResetRequest = [validateResetLogin(), validateResetBody];
+
+export const validatePasswordResetConfirm = [
+    validateResetLogin(),
+    body('code').isString().withMessage('Reset code must be a string'),
+    passwordValidation('newPassword'),
+    validateResetBody,
+];
+
 export const validateLogin = [
     body('login')
         .exists({ checkNull: true })
@@ -201,13 +254,7 @@ export const validateLogin = [
         .withMessage('Login identifier (username or email) must be at least 3 characters long')
         .isLength({ max: 100 })
         .withMessage('Login identifier (username or email) must be at most 100 characters long'),
-    body('password')
-        .exists({ checkNull: true })
-        .withMessage('Password is required')
-        .isString()
-        .withMessage('Password must be a string')
-        .isLength({ min: 6 })
-        .withMessage('Password must be at least 6 characters long'),
+    passwordValidation('password'),
     (req: Request, res: Response, next: NextFunction) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {

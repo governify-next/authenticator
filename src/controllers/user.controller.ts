@@ -91,6 +91,28 @@ export const getCurrentUser = async (req: Request, res: Response, next: NextFunc
     }
 };
 
+export const githubLogin = async (req: Request, res: Response, next: NextFunction) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const { state, codeChallenge } = req.body;
+        const loginUrl = userService.createGitHubLoginUrl(state, codeChallenge);
+        return sendSuccess(res, { data: { loginUrl } });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const githubCallback = async (req: Request, res: Response, next: NextFunction) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const { code, verifier } = req.body;
+        const session = await userService.loginWithGitHub(code, verifier);
+        return sendSuccess(res, { data: session, message: 'User logged in successfully' });
+    } catch (err) {
+        next(err);
+    }
+};
+
 export const getCurrentUserSessions = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const sessions = await userService.getCurrentUserSessions(req.userAuth!.userId);
@@ -221,6 +243,21 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
     } catch (err) {
         next(err);
     }
+};
+
+export const requestPasswordReset = async (req: Request, res: Response) => {
+    await userService.requestPasswordReset(req.body.login);
+    return sendSuccess(res, {
+        data: null,
+        httpStatus: 202,
+        message: 'If the account exists, a password reset code will be sent.',
+    });
+};
+
+export const confirmPasswordReset = async (req: Request, res: Response) => {
+    const { login, code, newPassword } = req.body;
+    await userService.confirmPasswordReset(login, code, newPassword);
+    return sendSuccess(res, { data: null, message: 'Password updated' });
 };
 
 export const refresh = async (req: Request, res: Response, next: NextFunction) => {

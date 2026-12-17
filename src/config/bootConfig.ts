@@ -5,21 +5,42 @@ import path from 'path';
 const envPath = process.env.GOV_BOOT_ENV_PATH || path.resolve(process.cwd(), '.env');
 dotenv.config({ path: envPath, quiet: true });
 
+const readPositiveInteger = (name: string, fallback: number) => {
+    const raw = process.env[name]?.trim();
+    const value = raw ? Number(raw) : fallback;
+    if (!Number.isSafeInteger(value) || value < 1) {
+        throw new Error(`${name} must be a positive safe integer`);
+    }
+    return value;
+};
+
 export const bootEnv = {
     // Service configuration
     NODE_ENV: process.env.NODE_ENV || 'development',
     GOV_LOG_LEVEL: process.env.GOV_LOG_LEVEL || 'INFO',
     GOV_SERVICE_NAME: process.env.GOV_SERVICE_NAME || 'authenticator',
     PORT: process.env.PORT || '5900',
+    NOTIFIER_SERVICE_URL: process.env.NOTIFIER_SERVICE_URL || 'http://localhost:5909',
+
+    // Password reset policy
+    PASSWORD_RESET_CODE_LIFETIME_MS: readPositiveInteger(
+        'PASSWORD_RESET_CODE_LIFETIME_MS',
+        600_000,
+    ),
+    MAX_PASSWORD_RESET_ATTEMPTS: readPositiveInteger('MAX_PASSWORD_RESET_ATTEMPTS', 5),
 
     // Database URIs
     MONGO_URI: process.env.MONGO_URI || 'mongodb://localhost:27017/governify-next',
+
+    // Bootstrap configuration
+    BOOTSTRAP_OVERWRITE_EXISTING: process.env.BOOTSTRAP_OVERWRITE_EXISTING === 'true',
 
     // Default superadmin user
     DEFAULT_SUPERADMIN_USERNAME: process.env.DEFAULT_SUPERADMIN_USERNAME || 'superadmin',
     DEFAULT_SUPERADMIN_PASSWORD: process.env.DEFAULT_SUPERADMIN_PASSWORD || 'superadmin123',
 
     // Default service clients
+    AUTHENTICATOR_CLIENT_SECRET: process.env.AUTHENTICATOR_CLIENT_SECRET || '',
     SCOPE_MANAGER_CLIENT_SECRET:
         process.env.SCOPE_MANAGER_CLIENT_SECRET || 'scope_manager_client_secret',
     REGISTRY_CLIENT_SECRET: process.env.REGISTRY_CLIENT_SECRET || 'registry_client_secret',
@@ -46,4 +67,10 @@ export const bootEnv = {
     OIDC_REDIRECT_URI:
         process.env.OIDC_REDIRECT_URI || 'http://localhost:5900/api/v1/users/oidc/callback',
     OIDC_SCOPE: process.env.OIDC_SCOPE || 'openid email profile',
+
+    // GitHub OAuth configuration
+    GITHUB_OAUTH_CLIENT_ID: process.env.GITHUB_OAUTH_CLIENT_ID || '',
+    GITHUB_OAUTH_CLIENT_SECRET: process.env.GITHUB_OAUTH_CLIENT_SECRET || '',
+    GITHUB_OAUTH_REDIRECT_URI:
+        process.env.GITHUB_OAUTH_REDIRECT_URI || 'http://localhost:3000/api/auth/github/callback',
 };

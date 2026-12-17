@@ -2,17 +2,26 @@ import * as userRepository from '../repositories/user.repository.js';
 import jwt from 'jsonwebtoken';
 import { Request } from 'express';
 import { URL } from 'node:url';
-import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import {
+    randomBytes,
+    randomInt,
+    randomUUID,
+    createHash,
+    createHmac,
+    timingSafeEqual,
+} from 'node:crypto';
 import { Types } from 'mongoose';
 import { IUser } from '../models/user.model.js';
 import { UserStatus } from '../types/userStatus.js';
 import * as oidc from 'openid-client';
-import { NotFoundError, UnauthorizedError } from '../utils/customErrors.js';
+import { NotFoundError, UnauthorizedError, ValidationError } from '../utils/customErrors.js';
 import { bootEnv } from '../config/bootConfig.js';
 import { getLogger } from '../utils/logger.js';
 import { createPagination } from '../utils/pagination.js';
 import { type UserSearchFilters } from '../types/user.js';
 import { SystemRole } from '../types/systemRole.js';
+import { getServiceHeaders } from '../utils/serviceAuthentication.js';
+import { createGitHubAuthorizationUrl, getGitHubIdentity } from './github.service.js';
 
 const logger = getLogger().setTag('user.service.ts');
 
@@ -27,6 +36,11 @@ if (bootEnv.OIDC_ENABLED) {
 
 const hashRefreshToken = (refreshToken: string) =>
     createHash('sha256').update(refreshToken).digest('hex');
+
+const hashPasswordResetCode = (userId: string, resetId: string, code: string) =>
+    createHmac('sha256', bootEnv.JWT_SECRET)
+        .update(`password-reset:${userId}:${resetId}:${code}`)
+        .digest();
 
 const getUserId = (user: IUser) => String(user._id);
 
@@ -104,6 +118,7 @@ const getActiveSessions = (user: IUser) =>
 export const createUser = async (data: Partial<IUser>, createdBy?: string) => {
     return await userRepository.createUser({
         ...data,
+        integrations: undefined,
         createdBy: new Types.ObjectId(createdBy),
     });
 };
@@ -265,6 +280,75 @@ export const login = async (login: string, password: string) => {
     return await createSession(user);
 };
 
+export const createGitHubLoginUrl = (state: string, codeChallenge: string) =>
+    createGitHubAuthorizationUrl(state, codeChallenge);
+
+const githubAccountConflict = new UnauthorizedError(
+    'GitHub sign-in could not link the Governify account',
+);
+
+const isDuplicateKey = (error: unknown) =>
+    error instanceof Error && 'code' in error && error.code === 11000;
+
+const findOrLinkGitHubAccount = async (githubId: string, emails: string[]) => {
+    const linked = await userRepository.getUserByGitHubId(githubId);
+    if (linked) return linked;
+
+    const matches = await userRepository.getUsersByVerifiedEmails(emails);
+    if (matches.length > 1) throw githubAccountConflict;
+
+    const [match] = matches;
+    if (!match) return null;
+
+    ensureUserCanLogin(match);
+    const linkedId = match.integrations?.get('github')?.id;
+    if (linkedId) {
+        if (linkedId === githubId) return match;
+        throw githubAccountConflict;
+    }
+    try {
+        const user = await userRepository.linkGitHubIntegration(match, githubId);
+        return user ?? (await userRepository.getUserByGitHubId(githubId));
+    } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+        return (await userRepository.getUserByGitHubId(githubId)) ?? null;
+    }
+};
+
+export const loginWithGitHub = async (code: string, verifier: string) => {
+    const identity = await getGitHubIdentity(code, verifier);
+    const linked = await userRepository.getUserByGitHubId(identity.id);
+    if (linked) return createSession(linked);
+
+    const { emails, registrationEmail } = await identity.loadVerifiedEmails();
+    const account = await findOrLinkGitHubAccount(identity.id, emails);
+    if (account) return createSession(account);
+
+    const fallbackUsername = `github-${identity.id}`;
+    const usernames = [
+        /^[A-Za-z0-9][A-Za-z0-9-]{2,49}$/.test(identity.login) ? identity.login : fallbackUsername,
+        fallbackUsername,
+        `${fallbackUsername}-${randomBytes(4).toString('hex')}`,
+    ];
+
+    for (const username of usernames) {
+        try {
+            const user = await userRepository.createGitHubUser({
+                githubId: identity.id,
+                email: registrationEmail,
+                username,
+            });
+            return createSession(user);
+        } catch (error) {
+            if (!isDuplicateKey(error)) throw error;
+            const racedAccount = await findOrLinkGitHubAccount(identity.id, emails);
+            if (racedAccount) return createSession(racedAccount);
+            continue;
+        }
+    }
+    throw githubAccountConflict;
+};
+
 export const refresh = async (refreshToken: string) => {
     const currentRefreshTokenHash = hashRefreshToken(refreshToken);
     const user = await userRepository.getUserByRefreshTokenHash(currentRefreshTokenHash);
@@ -356,6 +440,70 @@ export const changeCurrentUserPassword = async (
     await userRepository.removeAllRefreshTokens(userId);
 
     return updatedUser;
+};
+
+export const requestPasswordReset = async (login: string) => {
+    const user = await userRepository.findUserByLoginHandle(login);
+    if (!user || user.email.toLowerCase().endsWith('@authenticator.local')) return;
+
+    const headers = getServiceHeaders();
+    const notifierUrl = new URL('/api/v1/emails', bootEnv.NOTIFIER_SERVICE_URL);
+
+    const userId = getUserId(user);
+    const previousCode = user.passwordResetCode;
+    let code: string;
+    do {
+        code = String(randomInt(100_000_000)).padStart(8, '0');
+    } while (
+        previousCode &&
+        hashPasswordResetCode(userId, previousCode.id, code).toString('hex') === previousCode.digest
+    );
+
+    const id = randomUUID();
+    const expiresAt = new Date(Date.now() + bootEnv.PASSWORD_RESET_CODE_LIFETIME_MS);
+    const result = await userRepository.storePasswordResetCode(user, {
+        id,
+        digest: hashPasswordResetCode(userId, id, code).toString('hex'),
+        expiresAt,
+        failedAttempts: 0,
+    });
+    if (result.modifiedCount !== 1) return;
+
+    const response = await fetch(notifierUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            to: [user.email],
+            subject: 'Governify password reset code',
+            text: `Your Governify password reset code is ${code}. It expires at ${expiresAt.toUTCString()}. If you did not request a reset, you can ignore this email.`,
+        }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+    });
+    await response.body?.cancel();
+    if (response.status !== 202)
+        throw new Error('Notifier did not accept the password reset email');
+};
+
+export const confirmPasswordReset = async (login: string, value: string, newPassword: string) => {
+    const invalidCode = new ValidationError('Invalid or expired password reset code');
+    const user = await userRepository.findUserByLoginHandle(login);
+    const code = user?.passwordResetCode;
+    if (
+        !user ||
+        !code ||
+        code.expiresAt.getTime() <= Date.now() ||
+        code.failedAttempts >= bootEnv.MAX_PASSWORD_RESET_ATTEMPTS
+    ) {
+        throw invalidCode;
+    }
+
+    const submittedDigest = hashPasswordResetCode(getUserId(user), code.id, value);
+    const password = timingSafeEqual(submittedDigest, Buffer.from(code.digest, 'hex'))
+        ? newPassword
+        : null;
+    const attempted = await userRepository.recordPasswordResetAttempt(user, code.id, password);
+    if (password === null || !attempted) throw invalidCode;
 };
 
 export const oidcLogin = async () => {
