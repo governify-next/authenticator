@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.4.0](https://github.com/governify-next/authenticator/compare/v1.3.0...v1.4.0) (2026-12-17)
+
+
+### Features
+
+* basic GitHub login/signup implementation ([4d0b44f](https://github.com/governify-next/authenticator/commit/4d0b44f7bfe1d26aee51492c6d8d8ae831372333))
+* basic password reset flow ([1f5b729](https://github.com/governify-next/authenticator/commit/1f5b729af509227af515c40bbdf0009cdf8faa1f))
+* env vars for email sending ([61f5d6e](https://github.com/governify-next/authenticator/commit/61f5d6e1c7bbdb6361c3aed73e356033ab06bdf6))
+* get itself a token for service calls ([0bdcee1](https://github.com/governify-next/authenticator/commit/0bdcee17410b56258a5e0cad2b34ed885ba225c9))
+* get service token for authenticator itself ([b15846d](https://github.com/governify-next/authenticator/commit/b15846d947b3185dfcb34c742b6ff6f25959ae5b))
+* implement bootstrap overwrite configuration for default users and service clients ([ea01e3a](https://github.com/governify-next/authenticator/commit/ea01e3a5778521722f4fc36e937aa77a9ea601a6))
+* new release ([cc4445e](https://github.com/governify-next/authenticator/commit/cc4445e7e057a9adf995a9b356a65e3d73b8980d))
+
+
+### Bug Fixes
+
+* .env.example ([ba1bf71](https://github.com/governify-next/authenticator/commit/ba1bf71764b3a9665744a22af4ab041c16aea3ad))
+* don't validate reset code length ([e2cd418](https://github.com/governify-next/authenticator/commit/e2cd41801eaf9cba0690c2890dde7ac2364cab1c))
+
 ## [1.3.0](https://github.com/governify-next/authenticator/compare/v1.2.0...v1.3.0) (2026-09-29)
 
 
